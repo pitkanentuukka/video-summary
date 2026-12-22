@@ -1,0 +1,24 @@
+{
+  "manifest_version": 2,
+  "name": "Video Summary",
+  "version": "1.1",
+  "description": "Summarises a YouTube video from its subtitles so you can decide whether to watch it.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "video-summary@local",
+      "strict_min_version": "142.0",
+      "data_collection_permissions": { "required": ["websiteContent"] }
+    }
+  },
+  "permissions": ["activeTab", "contextMenus", "nativeMessaging"],
+  "background": { "scripts": ["background.js"] },
+  "icons": { "48": "icon.svg" },
+  "browser_action": {
+    "default_title": "Summarise this video",
+    "default_icon": "icon.svg",
+    "default_area": "navbar"
+  },
+  "commands": {
+    "_execute_browser_action": { "suggested_key": { "default": "Alt+Shift+S" } }
+  }
+}
