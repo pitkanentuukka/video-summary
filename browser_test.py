@@ -20,7 +20,7 @@ PORT = 2828
 VIDEO = "arj7oStGLkU"
 TITLE = "Testi: \u00e4\u00f6 \u65e5\u672c \U0001f600"
 WINDOWS_FIREFOX = r"C:\Program Files\Mozilla Firefox\firefox.exe"
-CLICK = "document.getElementById('video-summary_local-BAP').click()"
+CLICK = "document.getElementById('video-summary_pitkanentuukka_github_io-BAP').click()"
 PANEL = """const h = [...document.documentElement.children].find(e => e.shadowRoot);
            return h ? h.shadowRoot.querySelector('section').textContent : ''"""
 

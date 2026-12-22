@@ -39,7 +39,7 @@ def register(launcher):
         "description": "Subtitles and summaries for the Video Summary extension",
         "path": str(launcher),
         "type": "stdio",
-        "allowed_extensions": ["video-summary@local"],
+        "allowed_extensions": ["video-summary@pitkanentuukka.github.io"],
     }, indent=2) + "\n")
     if sys.platform == "win32":
         import winreg

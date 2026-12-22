@@ -5,7 +5,7 @@
   "description": "Summarises a YouTube video from its subtitles so you can decide whether to watch it.",
   "browser_specific_settings": {
     "gecko": {
-      "id": "video-summary@local",
+      "id": "video-summary@pitkanentuukka.github.io",
       "strict_min_version": "142.0",
       "data_collection_permissions": { "required": ["websiteContent"] }
     }
