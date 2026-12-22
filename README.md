@@ -21,7 +21,8 @@ The extension does nothing without the helper, so you need both.
 
 ## Requirements
 
-- Linux or macOS (developed on Linux; macOS is untested)
+- Linux. macOS and Windows support is experimental: automated tests run there, but
+  nobody has reported using it yet.
 - Firefox 142 or newer
 - Python 3.10 or newer
 - A language model: [Claude Code](https://code.claude.com/) (the default), an API key, or
@@ -37,12 +38,26 @@ The extension does nothing without the helper, so you need both.
    ./install.sh
    ```
 
+   On Windows, install [Python](https://www.python.org/downloads/) first, then run this in
+   PowerShell in place of `./install.sh`:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File install.ps1
+   ```
+
 2. If you have Claude Code installed and logged in, skip this step. Otherwise create the
    config file and [choose a model](#choosing-a-model) in it:
 
    ```bash
    mkdir -p ~/.config/video-summary
    install -m 600 config.example.json ~/.config/video-summary/config.json
+   ```
+
+   On Windows:
+
+   ```powershell
+   mkdir -Force ~\.config\video-summary
+   copy config.example.json ~\.config\video-summary\config.json
    ```
 
 3. Install the extension. `install.sh` builds an unsigned `video-summary.xpi`:
@@ -55,7 +70,7 @@ The extension does nothing without the helper, so you need both.
 
 ## Choosing a model
 
-Edit `~/.config/video-summary/config.json`. Changes apply to the next summary.
+Edit `~/.config/video-summary/config.json` (`~` is your user folder on Windows too). Changes apply to the next summary.
 
 **OpenRouter**
 
@@ -103,24 +118,25 @@ smaller. Without a GPU, a long video can take many minutes.
 ## Problems
 
 - **No subtitles:** videos without any, even automatic ones, can't be summarised.
-- **Subtitles stopped working:** YouTube changes often. Run `./install.sh` again to
+- **Subtitles stopped working:** YouTube changes often. Run the installer again to
   update yt-dlp.
 - **Something else:** `./run-host --cli "https://youtu.be/VIDEO_ID"` runs the helper
-  in a terminal and shows the error.
+  in a terminal and shows the error (`run-host.bat` on Windows).
 
 Summaries are written by an AI from often automatic subtitles, so they can be wrong.
 
 ## Development
 
 `python3 -m unittest` runs the tests and `npx web-ext lint --source-dir extension`
-checks the extension. Run `./install.sh` after changing `extension/`, then install the
+checks the extension. `python3 browser_test.py` tries it in a headless Firefox. Run `./install.sh` after changing `extension/`, then install the
 `.xpi` again. Changes to `host.py` apply immediately.
 
 ## Uninstall
 
 Remove the extension, this folder, `~/.config/video-summary`, `~/.cache/video-summary` and
 `~/.mozilla/native-messaging-hosts/video_summary.json` (on macOS:
-`~/Library/Application Support/Mozilla/NativeMessagingHosts/video_summary.json`).
+`~/Library/Application Support/Mozilla/NativeMessagingHosts/video_summary.json`; on
+Windows the registry key `HKCU\Software\Mozilla\NativeMessagingHosts\video_summary`).
 
 ## Licence
 

@@ -30,6 +30,10 @@ DEFAULTS = {
     "timeout": 180,                # seconds to wait for the model
     "languages": ["English"],      # summary languages, the first is the fallback
 }
+# Text options for child processes. Windows would otherwise use a legacy encoding
+# and flash a console window for each program.
+CHILD = {"encoding": "utf-8", "errors": "replace",
+         "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
 CLAUDE_MODEL = "claude-haiku-5-5"
 # Everything except claude-code and anthropic speaks the OpenAI chat format.
 BASE_URLS = {
@@ -73,7 +77,7 @@ class UserError(Exception):
 
 def load_config():
     try:
-        config = {**DEFAULTS, **json.loads(CONFIG.read_text())}
+        config = {**DEFAULTS, **json.loads(CONFIG.read_text(encoding="utf-8"))}
     except FileNotFoundError:
         config = dict(DEFAULTS)
     except (ValueError, TypeError) as e:
@@ -107,6 +111,8 @@ def find_program(name):
     dirs = [os.path.dirname(sys.executable), *os.environ.get("PATH", "").split(os.pathsep),
             HOME / ".local/bin", HOME / ".npm-global/bin", HOME / ".claude/local",
             "/opt/homebrew/bin", "/usr/local/bin"]
+    if os.environ.get("APPDATA"):
+        dirs.append(Path(os.environ["APPDATA"], "npm"))
     return shutil.which(name, path=os.pathsep.join(map(str, dirs)))
 
 
@@ -125,10 +131,11 @@ def ytdlp(*args):
     if not program:
         raise UserError("yt-dlp is missing. Run install.sh again.")
     cmd = [program, "--ignore-config", "--no-update", "--no-playlist",
+           "--encoding", "utf-8",
            "--skip-download", "--ignore-no-formats-error", *args]
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=90,
-                           stdin=subprocess.DEVNULL)
+        p = subprocess.run(cmd, capture_output=True, timeout=90,
+                           stdin=subprocess.DEVNULL, **CHILD)
     except subprocess.TimeoutExpired:
         raise UserError("YouTube took too long to answer.")
     if p.returncode:
@@ -238,16 +245,20 @@ def ask_cli(config, system, prompt):
         raise UserError(f"Claude Code is not installed. Install it or choose another provider in {CONFIG}.")
     # A key in the environment would silently bill the API instead of the login.
     env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
-    try:
-        p = subprocess.run(
-            [program, "-p", "--model", config["model"], "--tools", "",
-             "--strict-mcp-config", "--setting-sources", "",
-             "--disable-slash-commands", "--no-session-persistence",
-             "--system-prompt", system],
-            input=prompt, capture_output=True, text=True, timeout=config["timeout"],
-            env=env, cwd=tempfile.gettempdir())
-    except subprocess.TimeoutExpired:
-        raise UserError("Claude took too long to answer.")
+    with tempfile.TemporaryDirectory(prefix="video-summary-") as tmp:
+        # In a file, because Windows .cmd launchers break multi-line arguments.
+        system_file = Path(tmp, "system.txt")
+        system_file.write_text(system, encoding="utf-8")
+        try:
+            p = subprocess.run(
+                [program, "-p", "--model", config["model"], "--tools", "",
+                 "--strict-mcp-config", "--setting-sources", "",
+                 "--disable-slash-commands", "--no-session-persistence",
+                 "--system-prompt-file", str(system_file)],
+                input=prompt, capture_output=True, timeout=config["timeout"],
+                env=env, cwd=tempfile.gettempdir(), **CHILD)
+        except subprocess.TimeoutExpired:
+            raise UserError("Claude took too long to answer.")
     if p.returncode:
         raise UserError("Claude failed: " + (p.stderr or p.stdout).strip()[-300:])
     return p.stdout.strip()
@@ -278,7 +289,7 @@ def run(url, status):
     cached = CACHE / f"{vid}.json"
     config = load_config()
     if cached.exists():
-        old = json.loads(cached.read_text())
+        old = json.loads(cached.read_text(encoding="utf-8"))
         if old.get("model") == config["model"]:
             return old
 
@@ -287,7 +298,7 @@ def run(url, status):
         raw = ytdlp("-J", "--", f"https://www.youtube.com/watch?v={vid}")
         info = json.loads(raw)
         info_file = Path(tmp, "info.json")
-        info_file.write_text(raw)
+        info_file.write_text(raw, encoding="utf-8")
         track = pick_track(info)
         ytdlp("--load-info-json", str(info_file), "--write-subs", "--write-auto-subs",
               "--sub-langs", re.escape(track), "--sub-format", "json3",
@@ -295,7 +306,7 @@ def run(url, status):
         files = list(Path(tmp).glob("cap*.json3"))
         if not files:
             raise UserError("YouTube listed subtitles but didn't deliver them. Try again.")
-        transcript = parse_json3(json.loads(files[0].read_text()))
+        transcript = parse_json3(json.loads(files[0].read_text(encoding="utf-8")))
     if not transcript:
         raise UserError("The subtitles are empty.")
 
@@ -304,7 +315,7 @@ def run(url, status):
               "duration": clock(info.get("duration") or 0),
               "summary": summarise(config, info, transcript)}
     CACHE.mkdir(parents=True, exist_ok=True)
-    cached.write_text(json.dumps(result, ensure_ascii=False))
+    cached.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     return result
 
 
@@ -316,6 +327,8 @@ def send(msg):
 
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--cli":
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
         try:
             r = run(sys.argv[2], lambda s: print(s, file=sys.stderr))
         except UserError as e:

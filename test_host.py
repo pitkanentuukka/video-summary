@@ -1,5 +1,8 @@
 """Run with: python3 -m unittest"""
 import json
+import struct
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -55,6 +58,16 @@ class Text(unittest.TestCase):
         self.assertEqual(host.language_rule(["English"]), "Write in English.")
         self.assertIn("Finnish or English, otherwise in Finnish",
                       host.language_rule(["Finnish", "English"]))
+
+
+class NativeMessaging(unittest.TestCase):
+    def test_round_trip(self):
+        data = json.dumps({"url": "https://example.com/\n\u00e4"}).encode()
+        p = subprocess.run([sys.executable, host.__file__], timeout=20, capture_output=True,
+                           input=struct.pack("=I", len(data)) + data)
+        size, = struct.unpack("=I", p.stdout[:4])
+        self.assertEqual(len(p.stdout), size + 4)
+        self.assertIn("doesn't look like", json.loads(p.stdout[4:])["error"])
 
 
 class FakeServer(BaseHTTPRequestHandler):
