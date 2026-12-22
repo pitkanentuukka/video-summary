@@ -45,6 +45,18 @@ class Tracks(unittest.TestCase):
         with self.assertRaises(host.UserError):
             self.pick(["live_chat"], [])
 
+    def test_unavailable_explains_why(self):
+        cases = [({"live_status": "is_upcoming"}, "", "hasn't been published"),
+                 ({"live_status": "is_live", "duration": 5}, "", "Live streams"),
+                 ({}, "WARNING: Your yt-dlp version is older than 90 days\n"
+                      "WARNING: [youtube] Sign in to confirm you're not a bot\n"
+                      "WARNING: Requested format is not available\n",
+                  "not a bot"),
+                 ({}, "", "private, removed")]
+        for info, stderr, expected in cases:
+            with self.assertRaisesRegex(host.UserError, expected):
+                host.pick_track(info, stderr)
+
 
 class Text(unittest.TestCase):
     def test_transcript(self):

@@ -141,10 +141,26 @@ def ytdlp(*args):
     if p.returncode:
         errors = [l for l in p.stderr.splitlines() if l.startswith("ERROR")]
         raise UserError("yt-dlp failed: " + (errors or [p.stderr.strip()[-300:]])[-1])
-    return p.stdout
+    return p
 
 
-def pick_track(info):
+def unavailable_reason(info, stderr):
+    """Why YouTube gave no subtitles or details, in words a person can act on."""
+    status = info.get("live_status")
+    if status == "is_upcoming":
+        return "The video hasn't been published yet."
+    if status in ("is_live", "post_live"):
+        return "Live streams can be summarised only after YouTube has processed them."
+    # When YouTube refuses to answer, yt-dlp only warns, so pass its words on.
+    # Only YouTube's own messages: the rest are about formats or yt-dlp itself.
+    warnings = [line.removeprefix("WARNING: [youtube]").strip() for line in stderr.splitlines()
+                if line.startswith("WARNING: [youtube]") and "JavaScript runtime" not in line]
+    if warnings:
+        return "YouTube didn't return the video: " + warnings[-1][:300]
+    return "YouTube didn't return the video. It may be private, removed or age-restricted."
+
+
+def pick_track(info, stderr=""):
     """Best subtitle language: human-made original, automatic original, then any."""
     manual = [k for k in info.get("subtitles") or {} if k != "live_chat"]
     auto = list(info.get("automatic_captions") or {})
@@ -156,8 +172,8 @@ def pick_track(info):
 
     ranked = (match(manual, lang) + match(origs, lang) + match(auto, lang)
               + match(manual, "en") + origs + manual)
-    if not ranked and not info.get("duration"):
-        raise UserError("The video is unavailable: private, removed, live or not yet published.")
+    if not ranked and (not info.get("duration") or info.get("live_status") != "not_live"):
+        raise UserError(unavailable_reason(info, stderr))
     if not ranked:
         raise UserError("This video has no subtitles, so there is nothing to summarise.")
     return ranked[0]
@@ -295,11 +311,12 @@ def run(url, status):
 
     status("Fetching subtitles…")
     with tempfile.TemporaryDirectory(prefix="video-summary-") as tmp:
-        raw = ytdlp("-J", "--", f"https://www.youtube.com/watch?v={vid}")
+        details = ytdlp("-J", "--", f"https://www.youtube.com/watch?v={vid}")
+        raw = details.stdout
         info = json.loads(raw)
         info_file = Path(tmp, "info.json")
         info_file.write_text(raw, encoding="utf-8")
-        track = pick_track(info)
+        track = pick_track(info, details.stderr)
         ytdlp("--load-info-json", str(info_file), "--write-subs", "--write-auto-subs",
               "--sub-langs", re.escape(track), "--sub-format", "json3",
               "-o", str(Path(tmp, "cap")))
