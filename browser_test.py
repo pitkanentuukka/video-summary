@@ -5,6 +5,7 @@ Uses a temporary profile. Needs no language model: it checks an error message an
 a saved summary, which it adds to the cache and removes again.
 """
 import json
+import os
 import shutil
 import socket
 import subprocess
@@ -39,7 +40,8 @@ class Marionette:
         self.stream = self.socket.makefile("rb")
         self.id = 0
         self.read()
-        self.call("WebDriver:NewSession")
+        # Not from a script: newer versions refuse those on the built-in start page.
+        print("Firefox", self.call("WebDriver:NewSession")["capabilities"]["browserVersion"])
 
     def read(self):
         size = b""
@@ -87,15 +89,17 @@ def main():
         raise SystemExit(f"Move {cached} away first; this test writes there.")
     cached.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+        # Lets the test click the toolbar button: older versions want the
+        # command-line flag, newer ones the environment variable.
+        env = {**os.environ, "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1"}
         process = subprocess.Popen([program, "--headless", "--no-remote", "--profile", profile,
                                     "--marionette", "--remote-allow-system-access"],
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                   env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             cached.write_text(json.dumps({
                 "id": VIDEO, "model": host.load_config()["model"], "title": TITLE,
                 "channel": "c", "duration": "1:00", "summary": "**Verdict:** ok"}))
             firefox = Marionette()
-            print("Firefox", firefox.script("return navigator.userAgent"))
             xpi = Path(__file__).resolve().parent / "video-summary.xpi"
             firefox.call("Addon:Install", path=str(xpi), temporary=True)
             check(firefox, "https://example.com/", "This doesn't look like a YouTube video.")
